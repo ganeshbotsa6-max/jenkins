@@ -1,12 +1,9 @@
 pipeline {
+    agent any
 
-    agent {
-        label '!windows'
-    }
-
-    tools {
-        jdk 'JDK'
-        maven 'M2_HOME'
+    environment {
+        JAVA_HOME = '/usr/lib/jvm/java-21-amazon-corretto.x86_64'
+        PATH = "${JAVA_HOME}/bin:/opt/maven/bin:${PATH}"
     }
 
     options {
@@ -23,12 +20,16 @@ pipeline {
                 sh '''
                     echo "===== PROJECT FILES ====="
                     ls -la
-                    test -f pom.xml
+
+                    if [ ! -f pom.xml ]; then
+                        echo "ERROR: pom.xml not found!"
+                        exit 1
+                    fi
                 '''
             }
         }
 
-        stage('2. Check Java, Maven and Git') {
+        stage('2. Check Java and Maven') {
             steps {
                 sh '''
                     echo "===== JAVA VERSION ====="
@@ -40,56 +41,41 @@ pipeline {
                     echo "===== MAVEN VERSION ====="
                     mvn -version
 
-                    echo "===== MAVEN HOME ====="
-                    echo $M2_HOME
-
                     echo "===== GIT VERSION ====="
                     git --version
                 '''
             }
         }
 
-        stage('3. Build') {
+        stage('3. Build and Test') {
             steps {
-                sh 'mvn -B clean package -DskipTests'
-            }
-        }
-
-        stage('4. Test') {
-            steps {
-                sh 'mvn -B test'
+                sh '''
+                    echo "===== MAVEN BUILD AND TEST ====="
+                    mvn -B clean verify
+                '''
             }
 
             post {
                 always {
                     junit allowEmptyResults: true,
-                        testResults: 'target/surefire-reports/*.xml'
+                          testResults: 'target/surefire-reports/*.xml'
                 }
             }
         }
 
-        stage('5. SonarCloud Analysis') {
+        stage('4. SonarCloud Analysis') {
             steps {
-                withCredentials([
-                    string(
-                        credentialsId: 'sonarcloud-token',
-                        variable: 'SONAR_TOKEN'
-                    )
-                ]) {
+                withSonarQubeEnv('ganesh-sonarqube-server') {
                     sh '''
+                        echo "===== SONARCLOUD ANALYSIS ====="
+
                         mvn -B sonar:sonar \
-                        -Dsonar.projectKey=ganesh-key \
-                        -Dsonar.organization=ganesh-key \
-                        -Dsonar.host.url=https://sonarcloud.io
+                            -Dsonar.projectKey=ganesh-key \
+                            -Dsonar.organization=ganesh-key \
+                            -Dsonar.host.url=https://sonarcloud.io \
+                            -Dsonar.token="$SONAR_AUTH_TOKEN"
                     '''
                 }
-            }
-        }
-
-        stage('6. Archive WAR') {
-            steps {
-                archiveArtifacts artifacts: 'target/*.war',
-                    fingerprint: true
             }
         }
     }
@@ -100,7 +86,7 @@ pipeline {
         }
 
         failure {
-            echo 'FAILURE: CHECK THE CONSOLE OUTPUT.'
+            echo 'FAILURE: CHECK JENKINS CONSOLE OUTPUT.'
         }
 
         always {
