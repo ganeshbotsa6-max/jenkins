@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -21,10 +22,10 @@ pipeline {
                     echo "===== PROJECT FILES ====="
                     ls -la
 
-                    if [ ! -f pom.xml ]; then
-                        echo "ERROR: pom.xml not found!"
+                    test -f pom.xml || {
+                        echo "ERROR: pom.xml not found"
                         exit 1
-                    fi
+                    }
                 '''
             }
         }
@@ -36,7 +37,7 @@ pipeline {
                     java -version
 
                     echo "===== JAVA HOME ====="
-                    echo $JAVA_HOME
+                    echo "$JAVA_HOME"
 
                     echo "===== MAVEN VERSION ====="
                     mvn -version
@@ -47,7 +48,7 @@ pipeline {
             }
         }
 
-        stage('3. Build and Test') {
+        stage('3. Maven Build and Test') {
             steps {
                 sh '''
                     echo "===== MAVEN BUILD AND TEST ====="
@@ -66,15 +67,22 @@ pipeline {
         stage('4. SonarCloud Analysis') {
             steps {
                 withSonarQubeEnv('ganesh-sonarqube-server') {
-                    sh '''
-                        echo "===== SONARCLOUD ANALYSIS ====="
+                    withCredentials([
+                        string(
+                            credentialsId: 'sonar-cred',
+                            variable: 'SONAR_TOKEN'
+                        )
+                    ]) {
+                        sh '''
+                            echo "===== SONARCLOUD ANALYSIS ====="
 
-                        mvn -B sonar:sonar \
-                            -Dsonar.projectKey=ganesh-key \
-                            -Dsonar.organization=ganesh-key \
-                            -Dsonar.host.url=https://sonarcloud.io \
-                            -Dsonar.token="$SONAR_AUTH_TOKEN"
-                    '''
+                            mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.0.0.4389:sonar \
+                                -Dsonar.projectKey=ganesh-key_ganeshtrend \
+                                -Dsonar.organization=ganesh-key \
+                                -Dsonar.host.url=https://sonarcloud.io \
+                                -Dsonar.token="$SONAR_TOKEN"
+                        '''
+                    }
                 }
             }
         }
