@@ -98,7 +98,7 @@ pipeline {
         }
 
         always {
-            echo 'JENKINS PIPELINE COMPLETED.'
+            echo 'JENKINS PIPELINE COMPLEte.'
         }
     }
 }
