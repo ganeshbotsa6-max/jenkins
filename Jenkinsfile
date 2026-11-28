@@ -1,4 +1,3 @@
-
 pipeline {
 
     agent {
@@ -6,8 +5,8 @@ pipeline {
     }
 
     tools {
-        jdk 'JDK21'
-        maven 'Maven'
+        jdk 'JDK'
+        maven 'M2_HOME'
     }
 
     options {
@@ -17,7 +16,7 @@ pipeline {
 
     stages {
 
-        stage('Git Checkout') {
+        stage('1. Git Checkout') {
             steps {
                 checkout scm
 
@@ -29,14 +28,20 @@ pipeline {
             }
         }
 
-        stage('Environment Check') {
+        stage('2. Check Java, Maven and Git') {
             steps {
                 sh '''
                     echo "===== JAVA VERSION ====="
                     java -version
 
+                    echo "===== JAVA HOME ====="
+                    echo $JAVA_HOME
+
                     echo "===== MAVEN VERSION ====="
                     mvn -version
+
+                    echo "===== MAVEN HOME ====="
+                    echo $M2_HOME
 
                     echo "===== GIT VERSION ====="
                     git --version
@@ -44,20 +49,26 @@ pipeline {
             }
         }
 
-        stage('Build and Test') {
+        stage('3. Build') {
             steps {
-                sh 'mvn -B clean verify'
+                sh 'mvn -B clean package -DskipTests'
+            }
+        }
+
+        stage('4. Test') {
+            steps {
+                sh 'mvn -B test'
             }
 
             post {
                 always {
                     junit allowEmptyResults: true,
-                          testResults: 'target/surefire-reports/*.xml'
+                        testResults: 'target/surefire-reports/*.xml'
                 }
             }
         }
 
-        stage('SonarCloud Analysis') {
+        stage('5. SonarCloud Analysis') {
             steps {
                 withCredentials([
                     string(
@@ -66,8 +77,7 @@ pipeline {
                     )
                 ]) {
                     sh '''
-                        mvn -B \
-                        org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+                        mvn -B sonar:sonar \
                         -Dsonar.projectKey=ganesh-key \
                         -Dsonar.organization=ganesh-key \
                         -Dsonar.host.url=https://sonarcloud.io
@@ -76,27 +86,25 @@ pipeline {
             }
         }
 
-        stage('Archive WAR') {
+        stage('6. Archive WAR') {
             steps {
                 archiveArtifacts artifacts: 'target/*.war',
-                                 fingerprint: true
+                    fingerprint: true
             }
         }
     }
 
     post {
         success {
-            echo 'BUILD SUCCESSFUL!'
-            echo 'TESTS COMPLETED!'
-            echo 'SONARCLOUD ANALYSIS COMPLETED!'
+            echo 'SUCCESS: BUILD, TEST AND SONARCLOUD ANALYSIS COMPLETED!'
         }
 
         failure {
-            echo 'PIPELINE FAILED. CHECK CONSOLE OUTPUT.'
+            echo 'FAILURE: CHECK THE CONSOLE OUTPUT.'
         }
 
         always {
-            echo 'JENKINS PIPELINE EXECUTION FINISHED.'
+            echo 'JENKINS PIPELINE COMPLETED.'
         }
     }
 }
