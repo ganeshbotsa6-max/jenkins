@@ -1,0 +1,102 @@
+
+pipeline {
+
+    agent {
+        label '!windows'
+    }
+
+    tools {
+        jdk 'JDK21'
+        maven 'Maven'
+    }
+
+    options {
+        timestamps()
+        skipDefaultCheckout(true)
+    }
+
+    stages {
+
+        stage('Git Checkout') {
+            steps {
+                checkout scm
+
+                sh '''
+                    echo "===== PROJECT FILES ====="
+                    ls -la
+                    test -f pom.xml
+                '''
+            }
+        }
+
+        stage('Environment Check') {
+            steps {
+                sh '''
+                    echo "===== JAVA VERSION ====="
+                    java -version
+
+                    echo "===== MAVEN VERSION ====="
+                    mvn -version
+
+                    echo "===== GIT VERSION ====="
+                    git --version
+                '''
+            }
+        }
+
+        stage('Build and Test') {
+            steps {
+                sh 'mvn -B clean verify'
+            }
+
+            post {
+                always {
+                    junit allowEmptyResults: true,
+                          testResults: 'target/surefire-reports/*.xml'
+                }
+            }
+        }
+
+        stage('SonarCloud Analysis') {
+            steps {
+                withCredentials([
+                    string(
+                        credentialsId: 'sonarcloud-token',
+                        variable: 'SONAR_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                        mvn -B \
+                        org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+                        -Dsonar.projectKey=ganesh-key \
+                        -Dsonar.organization=ganesh-key \
+                        -Dsonar.host.url=https://sonarcloud.io
+                    '''
+                }
+            }
+        }
+
+        stage('Archive WAR') {
+            steps {
+                archiveArtifacts artifacts: 'target/*.war',
+                                 fingerprint: true
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'BUILD SUCCESSFUL!'
+            echo 'TESTS COMPLETED!'
+            echo 'SONARCLOUD ANALYSIS COMPLETED!'
+        }
+
+        failure {
+            echo 'PIPELINE FAILED. CHECK CONSOLE OUTPUT.'
+        }
+
+        always {
+            echo 'JENKINS PIPELINE EXECUTION FINISHED.'
+        }
+    }
+}
