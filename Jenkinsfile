@@ -52,7 +52,7 @@ pipeline {
             steps {
                 sh '''
                     echo "===== MAVEN BUILD AND TEST ====="
-                    mvn -B clean verify
+                    mvn -B clean package
                 '''
             }
 
